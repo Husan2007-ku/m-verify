@@ -529,9 +529,10 @@
         <div class="vwrap"><div class="vslot" data-video="3"></div></div>
         <div class="q2card"><div class="q2num">03</div><div class="q2q">O‘sha paytda menga aytmoqchi bo‘lgan, lekin aytolmagan gaping bormi?</div><textarea class="jf" id="p2q3" placeholder="Shu yerga yoz…"></textarea></div>
         <div class="q2card"><div class="q2num">04</div><div class="q2q">Agar o‘sha kunlarga qaytish imkoning bo‘lganida, nimanidir boshqacha qilarmiding?</div><textarea class="jf" id="p2q4" placeholder="Shu yerga yoz…"></textarea></div>
-        <div style="text-align:center;font-family:'Cormorant Garamond',serif;font-style:italic;font-size:15px;color:var(--acc2);margin:24px 0 2px">Barcha savollarga javob berilsa, keyingi sahifaga o‘tiladi.</div>
+        <div style="text-align:center;font-family:'Cormorant Garamond',serif;font-style:italic;font-size:15px;color:var(--acc2);margin:24px 0 2px">Javoblaring muallif tomonidan tasdiqlangach, keyingi sahifaga o‘tiladi.</div>
         <div class="q2status" id="p2status">0 / 4 javob berildi</div>
-        <button class="next q2next" data-go="2" id="p2next" disabled>Keyingi sahifa</button>
+        <button class="next q2next" id="p2next" disabled>Keyingi sahifa</button>
+        <button class="next" data-go="2" id="p2realnext" style="display:none" aria-hidden="true"></button>
       </div>
     </div></section>
 
@@ -893,49 +894,75 @@ go(0);
   }
 })();
 
-/* ===== PAGE 2 — savollar: saqlash, hisoblagich, gate, nav guard ===== */
+/* ===== PAGE 2 — savollar: saqlash, muallif tasdig'i, nav guard ===== */
 (function(){
-  /* TEST DAVRI: false — 4 javob majburiy EMAS. Loyiha tugaganда true qilsang, majburiy bo'ladi. */
   const P2_REQUIRE_ALL=true;
   const qs=['p2q1','p2q2','p2q3','p2q4'].map(id=>document.getElementById(id));
   if(qs.some(x=>!x)) return;
-  const status=document.getElementById('p2status'), nextBtn=document.getElementById('p2next');
-  const KEY='mux_p2_answers';
-  try{ const s=JSON.parse(localStorage.getItem(KEY)||'{}'); qs.forEach((t,i)=>{ if(typeof s['q'+i]==='string') t.value=s['q'+i]; }); }catch(e){}
-  const filled=()=>qs.filter(t=>t.value.trim().length>0).length;
-  function update(){
-    const n=filled();
-    if(status){ status.style.color=''; status.textContent=n+' / 4 javob berildi'; }
-    if(nextBtn) nextBtn.disabled = P2_REQUIRE_ALL && (n<4);
-    try{ const o={}; qs.forEach((t,i)=>o['q'+i]=t.value); localStorage.setItem(KEY,JSON.stringify(o)); }catch(e){}
-  }
-  qs.forEach(t=>t.addEventListener('input',update));
-  update();
+  const status=document.getElementById('p2status'), nextBtn=document.getElementById('p2next'), realNext=document.getElementById('p2realnext');
+  const api=((window.CONFIG&&CONFIG.apiBase)||'').replace(/\/$/,'');
+  const girl=(window.CONFIG&&CONFIG.girlName)||'';
+  const KEY='mux_p2_answers', AKEY='mux_p2_approved';
+  let sid=''; try{ sid=localStorage.getItem('mux_p2_sid')||('p2'+Math.random().toString(36).slice(2)+Date.now().toString(36)); localStorage.setItem('mux_p2_sid',sid);}catch(e){ sid='p2'+Date.now(); }
+  let approved=false; try{ approved=localStorage.getItem(AKEY)==='1'; }catch(e){}
+  let pending=false;
 
+  try{ const s=JSON.parse(localStorage.getItem(KEY)||'{}'); qs.forEach((t,i)=>{ if(typeof s['q'+i]==='string') t.value=s['q'+i]; }); }catch(e){}
   const QT=[
     'Men bilan bog‘liq eng ko‘p esingda qolgan narsa nima?',
     'Bizning oramizdagi hamma narsa tugashiga nima sabab bo‘ldi deb o‘ylaysan?',
     'O‘sha paytda menga aytmoqchi bo‘lgan, lekin aytolmagan gaping bormi?',
     'Agar o‘sha kunlarga qaytish imkoning bo‘lganida, nimanidir boshqacha qilarmiding?'
   ];
+  const filled=()=>qs.filter(t=>t.value.trim().length>0).length;
+  function saveA(){ try{ const o={}; qs.forEach((t,i)=>o['q'+i]=t.value); localStorage.setItem(KEY,JSON.stringify(o)); }catch(e){} }
+  function setStatus(txt,warn){ if(status){ status.style.color=warn?'#e6a6b4':''; status.textContent=txt; } }
+  function refresh(){
+    saveA();
+    if(approved){ setStatus('✅ Tasdiqlandi — davom etasan 🤍'); if(nextBtn)nextBtn.disabled=false; return; }
+    if(pending) return;
+    const n=filled();
+    setStatus(n+' / 4 javob berildi');
+    if(nextBtn) nextBtn.disabled = P2_REQUIRE_ALL && (n<4);
+  }
+  qs.forEach(t=>t.addEventListener('input',refresh));
+  refresh();
+
+  function submitForApproval(){
+    pending=true; if(nextBtn)nextBtn.disabled=true;
+    setStatus('Javoblaring muallifga yuborildi, tasdiqlanmoqda…');
+    const combined=qs.map((t,i)=>`${i+1}. ${QT[i]}\n— ${t.value.trim()||'—'}`).join('\n\n');
+    (async()=>{
+      try{ await fetch(api+'/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:sid,name:girl,label:'2-sahifa savollariga javoblar',answer:combined})}); }catch(e){}
+      let tries=0; const poll=setInterval(async()=>{
+        tries++;
+        try{ const r=await fetch(api+'/status?session='+encodeURIComponent(sid)); const d=await r.json();
+          if(d&&d.status==='approved'){ clearInterval(poll); pending=false; approved=true; try{localStorage.setItem(AKEY,'1');}catch(e){} setStatus('✅ Tasdiqlandi — davom etasan 🤍'); setTimeout(()=>realNext&&realNext.click(),600); }
+          else if(d&&d.status==='rejected'){ clearInterval(poll); pending=false; if(nextBtn)nextBtn.disabled=false; setStatus('Javoblaring qabul qilinmadi — qayta yoz 🤍',true); }
+        }catch(e){}
+        if(tries>120){ clearInterval(poll); pending=false; if(nextBtn)nextBtn.disabled=false; setStatus('Biroz kutib, qayta urin.',true); }
+      },2500);
+    })();
+  }
+
   if(nextBtn) nextBtn.addEventListener('click',()=>{
-    const answered=qs.map((t,i)=>({i,v:t.value.trim()})).filter(o=>o.v);
-    if(!answered.length) return;
-    try{ const name=(window.CONFIG&&CONFIG.girlName)||''; let msg='📝 '+name+' — 2-sahifa javoblari:';
-      answered.forEach(o=>{ msg+='\n\n'+(o.i+1)+'. '+QT[o.i]+'\n— '+o.v; });
-      if(typeof tg==='function') tg(msg);
-    }catch(e){}
+    if(nextBtn.disabled) return;
+    if(approved){ realNext&&realNext.click(); return; }
+    if(filled()<4){ setStatus('Avval 4 savolga ham javob ber ('+filled()+'/4)',true); return; }
+    if(!api){ approved=true; try{localStorage.setItem(AKEY,'1');}catch(e){} realNext&&realNext.click(); return; }
+    submitForApproval();
   });
 
-  /* nav guard — faqat P2_REQUIRE_ALL=true bo'lганда ishlaydi (kodi saqlanган) */
+  /* nav guard: muallif tasdiqlamaguncha oldinga o'tma */
   const deck=document.getElementById('deck');
   const dotEls=()=>[...document.querySelectorAll('#dots b')];
   const curPage=()=>{ const m=/translateX\(-(\d+(?:\.\d+)?)vw\)/.exec((deck&&deck.style.transform)||''); return m?Math.round(parseFloat(m[1])/100):0; };
-  function hint(){ if(status){ status.style.color='#e6a6b4'; status.textContent='Davom etish uchun 4 savolga ham javob ber ('+filled()+'/4)'; } }
+  function hint(){ setStatus('Davom etish uchun muallif javoblaringni tasdiqlashi kerak',true); }
   document.addEventListener('click',function(e){
-    if(!P2_REQUIRE_ALL) return;
-    if(curPage()!==1 || filled()>=4) return;
+    if(!P2_REQUIRE_ALL || approved) return;
+    if(curPage()!==1) return;
     const t=e.target; if(!t||!t.closest) return;
+    if(t.closest('#p2next')) return;
     const onArrow=t.closest('#next'); let fwdDot=false;
     if(t.closest('#dots')){ const b=t.closest('b'); if(b && dotEls().indexOf(b)>1) fwdDot=true; }
     if(onArrow || fwdDot){ e.preventDefault(); e.stopImmediatePropagation(); hint(); }
@@ -943,9 +970,7 @@ go(0);
   let gx=0;
   if(deck){
     document.addEventListener('touchstart',e=>{ gx=e.touches[0].clientX; },true);
-    document.addEventListener('touchend',e=>{
-      if(P2_REQUIRE_ALL && curPage()===1 && filled()<4){ const dx=e.changedTouches[0].clientX-gx; if(dx<-45){ e.stopImmediatePropagation(); hint(); } }
-    },true);
+    document.addEventListener('touchend',e=>{ if(P2_REQUIRE_ALL && !approved && curPage()===1){ const dx=e.changedTouches[0].clientX-gx; if(dx<-45){ e.stopImmediatePropagation(); hint(); } } },true);
   }
 })();
 
@@ -992,7 +1017,7 @@ go(0);
     if(typeof tg==='function') tg(`🔐 ${girl} — "Erkalab chaqirish" javobi:\n"${v}"`);
     if(api){
       fq2btn.disabled=true; fq2pending.style.display='block';
-      try{ await fetch(api+'/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:sid,name:girl,answer:v})}); }catch(e){}
+      try{ await fetch(api+'/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:sid,name:girl,label:'erkalab chaqirish javobi',answer:v})}); }catch(e){}
       let tries=0; const poll=setInterval(async()=>{
         tries++;
         try{ const r=await fetch(api+'/status?session='+encodeURIComponent(sid)); const d=await r.json();

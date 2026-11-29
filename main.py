@@ -81,6 +81,7 @@ async def verify(req: Request):
     session = str(data.get("session", "")).strip()
     answer = str(data.get("answer", "")).strip()
     name = str(data.get("name", "")).strip()
+    label = str(data.get("label", "")).strip() or "javob"
     if not session:
         return JSONResponse({"ok": False, "error": "no session"}, status_code=400)
     STORE[session] = {"status": "pending", "answer": answer, "name": name, "ts": time.time()}
@@ -88,9 +89,9 @@ async def verify(req: Request):
     if BOT_TOKEN and AUTHOR_CHAT_ID:
         text = (
             "🔐 Tasdiqlash so'rovi\n\n"
-            f"{name or 'Tashrifchi'} «erkalab chaqirish» javobini yozdi:\n"
+            f"{name or 'Tashrifchi'} — {label}:\n"
             f"«{answer}»\n\n"
-            "Bu to'g'rimi?"
+            "Tasdiqlaysizmi?"
         )
         kb = {"inline_keyboard": [[
             {"text": "✅ Tasdiqlash", "callback_data": f"ok:{session}"},
