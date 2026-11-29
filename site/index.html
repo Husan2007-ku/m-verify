@@ -896,7 +896,7 @@ go(0);
 /* ===== PAGE 2 — savollar: saqlash, hisoblagich, gate, nav guard ===== */
 (function(){
   /* TEST DAVRI: false — 4 javob majburiy EMAS. Loyiha tugaganда true qilsang, majburiy bo'ladi. */
-  const P2_REQUIRE_ALL=false;
+  const P2_REQUIRE_ALL=true;
   const qs=['p2q1','p2q2','p2q3','p2q4'].map(id=>document.getElementById(id));
   if(qs.some(x=>!x)) return;
   const status=document.getElementById('p2status'), nextBtn=document.getElementById('p2next');
